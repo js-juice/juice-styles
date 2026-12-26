@@ -1,0 +1,34 @@
+name: Extract Juice styles
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/juice-migrate.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  extract:
+    if: github.repository == 'js-juice/juice-styles'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SOURCE_SHA: bd56171774e4f50e184ab2e00000c0b695b1edd7
+      MODULE: styles
+    steps:
+      - name: Extract and verify original source tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --no-tags --single-branch --branch master https://github.com/js-juice/juice.git "$RUNNER_TEMP/source"
+          cd "$RUNNER_TEMP/source"
+          git switch -c extraction "$SOURCE_SHA"
+          expected="$(git rev-parse "$SOURCE_SHA:$MODULE")"
+          FILTER_BRANCH_SQUELCH_WARNING=1 git filter-branch --prune-empty --subdirectory-filter "$MODULE" -- HEAD
+          split="$(git rev-parse HEAD)"
+          test "$(git rev-parse "$split^{tree}")" = "$expected"
+          dest="https://github.com/$GITHUB_REPOSITORY.git"
+          gh auth setup-git
+          git -c push.recurseSubmodules=no push "$dest" "$split:refs/heads/source"
+          test "$(git ls-remote "$dest" refs/heads/source | cut -f1)" = "$split"
+          echo "Verified source tree $expected"
